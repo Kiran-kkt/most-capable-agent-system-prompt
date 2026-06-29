@@ -1,0 +1,105 @@
+# Memory System — machine-readable rails (Layer F)
+# Spec & rationale: memory-spec.md  |  Diagram: ../diagrams/layer-f-foundation.svg
+# Runtime-agnostic. Load this to make tier-placement and promotion deterministic.
+
+version: 1
+subsystem: memory
+
+# ---------------------------------------------------------------------------
+# Memory types (the 8 layers)
+# ---------------------------------------------------------------------------
+memory_types:
+  hot:        { lifetime: session,        durable: false, scope_default: task }
+  warm:       { lifetime: project_active, durable: false, scope_default: project }
+  cold:       { lifetime: archival,       durable: true,  scope_default: project }
+  episodic:   { lifetime: until_consolidated, durable: false, scope_default: task }
+  semantic:   { lifetime: durable,        durable: true,  scope_default: project }
+  procedural: { lifetime: durable,        durable: true,  scope_default: global }
+  preference: { lifetime: durable,        durable: true,  scope_default: user }
+  temporal:   { lifetime: durable,        durable: true,  scope_default: project, versioned: true }
+
+# ---------------------------------------------------------------------------
+# Record schema (required fields on every memory record)
+# ---------------------------------------------------------------------------
+record_schema:
+  required: [id, type, scope, content, provenance, confidence, freshness, created_at, updated_at]
+  optional: [supersedes, links, tags, source_url, expires_at]
+  fields:
+    id:         { type: string,  format: uuid }
+    type:       { type: enum,    values: [hot, warm, cold, episodic, semantic, procedural, preference, temporal] }
+    scope:      { type: enum,    values: [global, user, project, task] }
+    content:    { type: string }
+    provenance: { type: string,  note: "origin: run id, file path, url, or human" }
+    confidence: { type: number,  range: [0.0, 1.0] }
+    freshness:  { type: object,  fields: { observed_at: timestamp, decay_half_life_days: number } }
+    supersedes: { type: list,    of: string, note: "ids this record replaces (temporal)" }
+    links:      { type: list,    of: string, note: "related record ids" }
+    created_at: { type: timestamp }
+    updated_at: { type: timestamp }
+
+# ---------------------------------------------------------------------------
+# DECISION TABLE 1 — tier placement (total over input space via `default`)
+# match top-to-bottom; first match wins
+# ---------------------------------------------------------------------------
+tier_placement:
+  - when: "item.kind in [plan, contract, task, blocker] and item.run == current"
+    type: hot
+  - when: "item.kind == preference"
+    type: preference
+  - when: "item.kind in [procedure, checklist, workflow, skill]"
+    type: procedural
+  - when: "item.changes_over_time == true"   # status, price, owner, headcount
+    type: temporal
+  - when: "item.kind in [fact, rule, decision] and item.provenance != null"
+    type: semantic
+  - when: "item.kind == run_event"
+    type: episodic
+  - when: "item.kind == project_knowledge and item.project_state == active"
+    type: warm
+  - when: "item.project_state == archived"
+    type: cold
+  - default: episodic          # unclassified observation, pending consolidation
+
+# ---------------------------------------------------------------------------
+# DECISION TABLE 2 — promotion / demotion (triggered, not vibed)
+# thresholds are tunable but explicit
+# ---------------------------------------------------------------------------
+promotion_rules:
+  - trigger: "count(episodic where same_observation) >= 3"
+    action: promote_to
+    target: semantic
+    confidence: "max(sources.confidence)"
+  - trigger: "count(successful_trajectory repeats) >= 2"
+    action: distill_to
+    target: procedural
+    note: "emit skill/playbook candidate"
+  - trigger: "new_fact contradicts existing semantic record"
+    action: create_temporal
+    target: temporal
+    note: "set supersedes; retain prior version"
+  - trigger: "confidence_after_decay < 0.3"
+    action: flag_for_revalidation
+    note: "demote; do not silently trust"
+  - trigger: "project.state == archived"
+    action: move
+    from: warm
+    to: cold
+  - default: no_op
+
+# ---------------------------------------------------------------------------
+# Retrieval contract
+# ---------------------------------------------------------------------------
+retrieval:
+  scope_order: [task, project, user, global]   # narrow first
+  rank_by: "confidence * freshness_factor"
+  freshness_factor: "0.5 ^ (age_days / freshness.decay_half_life_days)"
+  always_return: [provenance, confidence, freshness]
+  files_are_source_of_truth: true              # index/graph only mirrors the file pack
+
+# ---------------------------------------------------------------------------
+# External-knowledge record (used by the external-intelligence loop)
+# ---------------------------------------------------------------------------
+external_knowledge:
+  base_type: temporal
+  fields: [source, url, date, category, claim, relevance, confidence, suggested_experiment, status, outcome]
+  status_values: [new, experimenting, adopted, rejected, stale]

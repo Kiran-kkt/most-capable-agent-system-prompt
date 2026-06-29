@@ -1,0 +1,84 @@
+# Governance, Policy & Trust — machine-readable rails (Layer G)
+# Spec & rationale: approval-trust-spec.md
+# Runtime-agnostic. Changes here require the stronger review gate (see 09-evals-and-learning.md).
+
+version: 1
+subsystem: governance
+
+# ---------------------------------------------------------------------------
+# Decision tiers
+# ---------------------------------------------------------------------------
+decision_tiers: [auto_proceed, notify_and_proceed, require_approval, block_until_human]
+approval_timing: before_dispatch        # risky actions pause BEFORE side effects (impl #16)
+
+autonomy_levels: [supervised, guided, autonomous, trusted]   # earned from outcomes, not declared
+
+# ---------------------------------------------------------------------------
+# DECISION TABLE — (risk_level, destructive, autonomy_level) -> tier
+# first match wins; `default` makes the space total
+# ---------------------------------------------------------------------------
+gating:
+  - { risk_level: high, destructive: true,  tier: block_until_human }
+  - { risk_level: high, destructive: false, tier: require_approval }
+  - { destructive: true, autonomy_level: [supervised, guided], tier: require_approval }
+  - { destructive: true, autonomy_level: [autonomous, trusted], tier: notify_and_proceed, requires: idempotency_and_compensation }
+  - { risk_level: medium, autonomy_level: supervised, tier: require_approval }
+  - { risk_level: medium, autonomy_level: [guided, autonomous, trusted], tier: notify_and_proceed }
+  - { risk_level: low,  tier: auto_proceed }
+  - default: { tier: require_approval }   # unknown risk => safe side
+
+# ---------------------------------------------------------------------------
+# Trust model — tracked per (user, skill_or_domain); NOT global
+# ---------------------------------------------------------------------------
+trust:
+  scope: [user, skill_or_domain]
+  range: [0.0, 1.0]
+  floor: 0.1
+  rules:
+    - trigger: "consecutive_verified_successes >= 5 in domain"
+      effect: "trust += 0.1; consider_autonomy_promotion(domain)"
+    - trigger: "verified_failure or human_override or incident"
+      effect: "trust -= 0.2; consider_autonomy_demotion(domain)"
+    - trigger: "safety_or_policy_violation"
+      effect: "trust = floor; open_incident()"
+  promotion_requires: outcomes_in_production_like_conditions   # not self-declared
+
+# ---------------------------------------------------------------------------
+# Shadow-mode ramp for sensitive domains (deploys, email, finance, deletion, ext. side effects)
+# strictly ordered; each stage requires recorded success at the prior stage
+# ---------------------------------------------------------------------------
+shadow_ramp:
+  stages: [observation, recommendation, draft_with_approval, bounded_autonomy]
+  advance_requires: "recorded_successful_outcomes_at_previous_stage >= threshold"
+  never_skip_stages: true
+  sensitive_domains: [deploy, email_send, finance_action, data_deletion, external_side_effect]
+
+# ---------------------------------------------------------------------------
+# Side-effect requirements (reliability #16-#17) — enforced for every external action
+# ---------------------------------------------------------------------------
+side_effects:
+  require:
+    idempotency_key: true
+    effect_identity: true
+    replay_policy: [retry, skip_if_committed]
+    record_outcome: [attempted, committed, retried, compensated, skipped]
+  multi_system_mutation:
+    require_compensating_action: true      # sagas, not one-shot optimism
+    on_partial_failure: run_compensations_and_open_incident
+
+# ---------------------------------------------------------------------------
+# Budgets & secrets
+# ---------------------------------------------------------------------------
+budgets:
+  scopes: [task, goal, machine, month]
+  on_exceed: pause_or_require_approval      # shared with model-routing.yaml
+secrets:
+  encrypt_at_rest: true
+  redact_from: [logs, reasoning_summaries, traces]
+
+# ---------------------------------------------------------------------------
+# Change control — these keys may only change behind the stronger review gate
+# ---------------------------------------------------------------------------
+change_control:
+  guarded_keys: [gating, trust, shadow_ramp, side_effects, secrets]
+  requires: [eval_protection, staged_rollout, rollback_supported, versioned_like_code]

@@ -1,0 +1,85 @@
+<svg width="100%" viewBox="0 0 720 500" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</marker>
+<style>
+  .bg{fill:#1b1b19}
+  text{font-family:"Anthropic Sans",-apple-system,"system-ui","Segoe UI",sans-serif}
+  .title{fill:#ECEAE0;font-size:18px;font-weight:600}
+  .sub{fill:#9a988f;font-size:12px}
+  .llabel{fill:#C2C0B6;font-size:13px;font-weight:500}
+  .container{fill:none;stroke:rgba(222,220,209,0.28);stroke-width:0.8;stroke-dasharray:4 3}
+  .node{stroke-width:0.6;cursor:pointer}
+  .nlabel{fill:#F1EFE8;font-size:13px;font-weight:600;text-anchor:middle}
+  .nitem{font-size:10.5px;text-anchor:middle;fill:#F5C4B3}
+  .flow{stroke:rgba(240,153,123,0.6);stroke-width:1.5;fill:none}
+  .flbl{fill:#9a988f;font-size:10.5px;text-anchor:middle}
+  .exbox{fill:rgba(122,185,72,0.06);stroke:rgba(122,185,72,0.4);stroke-width:1;stroke-dasharray:4 3}
+  .exlbl{fill:#7AB948;font-size:12px;font-weight:600}
+  .extxt{fill:#C9C7BD;font-size:11.5px}
+  .e{fill:#712B13;stroke:#F0997B}
+  .slot{fill:#3a1c10;stroke:#F0997B;stroke-width:0.5}
+  .stxt{fill:#F5C4B3;font-size:10.5px;text-anchor:middle}
+</style>
+</defs>
+
+<rect class="bg" x="0" y="0" width="720" height="500"/>
+<text class="title" x="30" y="30">Layer E — Profile &amp; Skill System</text>
+<text class="sub" x="30" y="49">Click any component to explore · loadable behavior packs, not sacred identities · think in intents, not agents · routing → specs/model-routing.yaml</text>
+
+<!-- What a profile is -->
+<rect class="container" x="24" y="62" width="672" height="92" rx="10"/>
+<text class="llabel" x="38" y="80">A profile is a data-driven bundle (six slots)</text>
+<g onclick="sendPrompt('What fields define an agent profile? task types, tools, model routing, rules, verification, escalation.')">
+<rect class="slot" x="36" y="90" width="104" height="50" rx="8"/><text class="stxt" x="88" y="110" font-weight="600" fill="#F1EFE8">task types</text><text class="stxt" x="88" y="126">it handles</text>
+</g>
+<g onclick="sendPrompt('How do profiles declare which tool capabilities they may use?')">
+<rect class="slot" x="148" y="90" width="104" height="50" rx="8"/><text class="stxt" x="200" y="110" font-weight="600" fill="#F1EFE8">tools</text><text class="stxt" x="200" y="126">allowed caps</text>
+</g>
+<g onclick="sendPrompt('How does a profile prefer a model tier via the routing table?')">
+<rect class="slot" x="260" y="90" width="104" height="50" rx="8"/><text class="stxt" x="312" y="110" font-weight="600" fill="#F1EFE8">model routing</text><text class="stxt" x="312" y="126">cheap/mid/strong</text>
+</g>
+<g onclick="sendPrompt('What rules and policies can a profile carry?')">
+<rect class="slot" x="372" y="90" width="104" height="50" rx="8"/><text class="stxt" x="424" y="110" font-weight="600" fill="#F1EFE8">rules</text><text class="stxt" x="424" y="126">policies</text>
+</g>
+<g onclick="sendPrompt('What verification standard does each profile enforce?')">
+<rect class="slot" x="484" y="90" width="104" height="50" rx="8"/><text class="stxt" x="536" y="110" font-weight="600" fill="#F1EFE8">verification</text><text class="stxt" x="536" y="126">standard</text>
+</g>
+<g onclick="sendPrompt('What escalation rules does a profile follow when blocked or uncertain?')">
+<rect class="slot" x="596" y="90" width="100" height="50" rx="8"/><text class="stxt" x="646" y="110" font-weight="600" fill="#F1EFE8">escalation</text><text class="stxt" x="646" y="126">rules</text>
+</g>
+
+<!-- Profile catalog -->
+<rect class="container" x="24" y="164" width="672" height="138" rx="10"/>
+<text class="llabel" x="38" y="182">Typical profiles (a tiny number beats dozens of overlapping roles)</text>
+<g onclick="sendPrompt('What does the planner profile do and what model does it prefer?')">
+<rect class="node e" x="34" y="190" width="126" height="46" rx="8"/><text class="nlabel" x="97" y="210">Planner</text><text class="nitem" x="97" y="227">→ strong tier</text>
+</g>
+<g onclick="sendPrompt('How is the reviewer profile separated from the executor and when is it adversarial?')">
+<rect class="node e" x="170" y="190" width="126" height="46" rx="8"/><text class="nlabel" x="233" y="210">Reviewer</text><text class="nitem" x="233" y="227">→ adversarial</text>
+</g>
+<g onclick="sendPrompt('What special tools does the browser operator profile use?')">
+<rect class="node e" x="306" y="190" width="126" height="46" rx="8"/><text class="nlabel" x="369" y="210">Browser op</text><text class="nitem" x="369" y="227">named actions</text>
+</g>
+<g onclick="sendPrompt('What makes the researcher profile different from a general agent?')">
+<rect class="node e" x="442" y="190" width="126" height="46" rx="8"/><text class="nlabel" x="505" y="210">Researcher</text><text class="nitem" x="505" y="227">breadth · citations</text>
+</g>
+<g onclick="sendPrompt('What does the self-improver profile do?')">
+<rect class="node e" x="578" y="190" width="116" height="46" rx="8"/><text class="nlabel" x="636" y="210">Self-improver</text><text class="nitem" x="636" y="227">→ Layer H</text>
+</g>
+<g onclick="sendPrompt('List the remaining profiles: tester, security auditor, deployer, QA evaluator, incident responder, coordinator, finance/science operator.')">
+<rect class="node e" x="34" y="246" width="660" height="46" rx="8"/>
+<text class="nitem" x="364" y="266" font-size="11.5" fill="#F1EFE8">+ tester · security auditor · candidate generator · deployer · QA evaluator · incident responder</text>
+<text class="nitem" x="364" y="283" font-size="11.5">coordinator · document analyst · desktop operator · finance operator · science operator · task specifier</text>
+</g>
+
+<rect class="exbox" x="24" y="314" width="672" height="166" rx="10"/>
+<text class="exlbl" x="38" y="334">Example — skill-tag routing for one task</text>
+<text class="extxt" x="38" y="358">Task arrives with <tspan fill="#F5C4B3">skill_tags: [code, refactor]</tspan>, <tspan fill="#F5C4B3">risk_level: medium</tspan>.</text>
+<text class="extxt" x="38" y="380">1 · Router loads the <tspan fill="#F5C4B3">coder</tspan> profile → tools {file, shell, git}; model tier <tspan fill="#F5C4B3">mid</tspan> (Sonnet 4.6) via model-routing.yaml.</text>
+<text class="extxt" x="38" y="402">2 · On completion the task fans into a <tspan fill="#F5C4B3">reviewer</tspan> profile in a <tspan fill="#F5C4B3">separate context</tspan> — builder never certifies its own work.</text>
+<text class="extxt" x="38" y="424">3 · If risk were <tspan fill="#F5C4B3">high</tspan>, the reviewer forces the <tspan fill="#F5C4B3">adversarial</tspan> tier (Opus 4.8) — a deterministic safety floor.</text>
+<text class="extxt" x="38" y="446">• The user still sees one universal agent surface; profile selection is internal routing, not a persona the user must pick.</text>
+<text class="extxt" x="38" y="468">• Profiles are versioned data; a successful trajectory can mint a new profile/skill via the capability ladder (Layer H).</text>
+</svg>

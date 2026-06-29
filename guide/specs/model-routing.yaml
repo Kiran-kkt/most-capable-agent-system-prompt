@@ -1,0 +1,73 @@
+# Model Routing & Economics — machine-readable rails (Layer F)
+# Spec & rationale: model-routing-spec.md
+# Runtime-agnostic. Adapter-mediated: swap `models:` to change provider with no caller changes.
+
+version: 1
+subsystem: model_routing
+
+# ---------------------------------------------------------------------------
+# Tiers -> concrete models. This block is the ONLY provider-specific part.
+# ---------------------------------------------------------------------------
+tiers: [cheap, mid, strong, adversarial]
+
+models:
+  cheap:       { provider: anthropic, id: claude-haiku-4-5-20251001, label: "Haiku 4.5" }
+  mid:         { provider: anthropic, id: claude-sonnet-4-6,         label: "Sonnet 4.6" }
+  strong:      { provider: anthropic, id: claude-opus-4-8,           label: "Opus 4.8" }
+  adversarial: { provider: anthropic, id: claude-opus-4-8,           label: "Opus 4.8 (separate context)" }
+
+# ---------------------------------------------------------------------------
+# Safety floors — applied AFTER table match, before dispatch
+# ---------------------------------------------------------------------------
+floors:
+  - when: "risk_level == high"
+    min_tier: strong          # high risk never routes below strong
+  - when: "profile == reviewer and risk_level == high"
+    force_tier: adversarial   # high-risk review is always adversarial + separate context
+
+# ---------------------------------------------------------------------------
+# DECISION TABLE — (task_type, profile, risk_level, budget_state) -> tier
+# first match wins; `default` makes the space total; budget handled separately below
+# ---------------------------------------------------------------------------
+routing:
+  - { task_type: [classify, tag, summarize, draft], risk_level: low,         tier: cheap }
+  - { task_type: [code, execute, edit],  profile: coder,    risk_level: [low, medium], tier: mid }
+  - { task_type: [plan, decompose],      profile: planner,                    tier: strong }
+  - { task_type: [review, verify, audit],profile: reviewer, risk_level: high, tier: adversarial }
+  - { task_type: [review, verify, audit],profile: reviewer,                   tier: strong }
+  - { task_type: [research, synthesize], profile: researcher,                 tier: strong }
+  - { task_type: any,                                       risk_level: high, tier: strong }
+  - default: { tier: mid }
+
+# ---------------------------------------------------------------------------
+# Budget gates — evaluated every dispatch; overrides routing
+# ---------------------------------------------------------------------------
+budget:
+  scopes: [task, goal, project, day]
+  states:
+    ok:       { at: "<0.8 of limit",  action: route_normally }
+    warning:  { at: ">=0.8 of limit", action: route_normally, emit: budget_warning_event }
+    exceeded: { at: ">=1.0 of limit", action: pause_and_require_approval }  # -> policy.yaml
+  pause_target: approval_queue
+
+# ---------------------------------------------------------------------------
+# Cost-aware retry policy (impl choice #13)
+# ---------------------------------------------------------------------------
+retry:
+  attempts:
+    - attempt: 1
+      on_failure: retry_same_tier_with_variation     # not the same command
+    - attempt: 2
+      on_failure: escalate_one_tier
+      only_if: "risk_level in [medium, high] and budget_state == ok"
+      else_action: escalate_to_human
+    - attempt: ">=3"
+      on_failure: quarantine                          # dead-letter; explicit replay only
+  hard_rules:
+    - never_blind_retry_same_call_more_than_once
+    - never_auto_escalate_past_strong_without_approval
+
+# ---------------------------------------------------------------------------
+# Economics tracking
+# ---------------------------------------------------------------------------
+track: [tokens_by_task, tokens_by_model, cost_by_session, cost_by_goal, cost_by_domain]

@@ -1,0 +1,76 @@
+# Tool Adapters & Selection — machine-readable rails (Layer F)
+# Spec & rationale: tool-selection-spec.md  |  Destructive gating: policy.yaml
+# Runtime-agnostic. Adapter-mediated: swap `adapters:` to change concrete tools.
+
+version: 1
+subsystem: tool_selection
+
+# ---------------------------------------------------------------------------
+# Capability categories (stable IDs) -> adapter binding (the swappable part)
+# destructive: true => routes through policy.yaml approval gate BEFORE action
+# ---------------------------------------------------------------------------
+capabilities:
+  shell:           { adapter: default_shell,      destructive: conditional }   # destructive cmds gated
+  file:            { adapter: default_fs,         destructive: conditional }   # delete/overwrite gated
+  git:             { adapter: default_git,        destructive: false }
+  web_search:      { adapter: default_search,     destructive: false }
+  web_fetch:       { adapter: default_fetch,      destructive: false }
+  browser:         { adapter: default_browser,    destructive: conditional }   # writes/sends gated
+  desktop:         { adapter: default_desktop,    destructive: conditional }
+  screenshot_ocr:  { adapter: default_vision,     destructive: false }
+  database:        { adapter: default_db,         destructive: conditional }   # writes/migrations gated
+  document:        { adapter: default_docgen,     destructive: false }
+  spreadsheet:     { adapter: default_sheets,     destructive: false }
+  email_messaging: { adapter: default_messaging,  destructive: true }
+  calendar:        { adapter: default_calendar,   destructive: true }
+  deploy:          { adapter: default_deploy,     destructive: true }
+  monitoring:      { adapter: default_monitoring, destructive: false }
+
+# ---------------------------------------------------------------------------
+# DECISION TABLE — intent -> capability (ordered list = priority/fallback chain)
+# first match wins; `default` makes the space total
+# ---------------------------------------------------------------------------
+selection:
+  - { intent: [run_command, build, test, install], capability: [shell] }
+  - { intent: [read_file, edit_file, search_files], capability: [file] }
+  - { intent: [commit, branch, worktree, diff, merge], capability: [git] }
+  - { intent: [find_info, research_web],            capability: [web_search, web_fetch] }
+  - { intent: [operate_webapp, login, fill_form],   capability: [browser] }
+  - { intent: [control_native_app],                 capability: [desktop, screenshot_ocr] }
+  - { intent: [query_data, migrate_data],           capability: [database] }
+  - { intent: [make_report, make_deck, make_contract], capability: [document] }
+  - { intent: [model_numbers, build_spreadsheet],   capability: [spreadsheet] }
+  - { intent: [send_email, post_message],           capability: [email_messaging] }
+  - { intent: [schedule_meeting, send_invite],      capability: [calendar] }
+  - { intent: [deploy, release],                    capability: [deploy] }
+  - { intent: [watch, alert, healthcheck],          capability: [monitoring] }
+  - default: { capability: [], action: escalate_clarify_or_narrow_milestone }
+
+# ---------------------------------------------------------------------------
+# Availability fallback — applied when a selected capability is unavailable
+# (the prompt's four moves, in order)
+# ---------------------------------------------------------------------------
+availability_fallback: [emulate_in_repo, integrate_external_adapter, defer_safely, narrow_milestone]
+graceful_degradation: true   # missing browser/desktop/PTY/API degrades, never crashes the platform
+
+# ---------------------------------------------------------------------------
+# Deny-first destructive handling -> gate BEFORE action
+# ---------------------------------------------------------------------------
+destructive_gate:
+  required_for_categories: [deploy, email_messaging, calendar, database_write, file_destructive, shell_destructive, business_system_write]
+  require:
+    - approval_before_action: true        # before dispatch, not after (policy.yaml)
+    - idempotency_key: true
+    - compensating_action_recorded: true
+    - reconcile_source_of_truth_first: true
+    - prefer_staged_outbound: [draft, preview, approval, commit]
+
+# ---------------------------------------------------------------------------
+# Observe-before-act (browser/desktop), reliability conclusion #23
+# ---------------------------------------------------------------------------
+browser_desktop_rules:
+  prefer_named_actions_over_dom_scripts: true
+  observe_before_acting: true
+  reuse_auth_sessions_safely: true
+  capture_evidence_before_and_after: [screenshot, dom_snapshot]
+  techniques: [selector_healing, action_caching, preview_before_commit]

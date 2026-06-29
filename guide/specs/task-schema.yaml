@@ -1,0 +1,62 @@
+# Task Contract — machine-readable rails (Layer C, cross-cutting)
+# Spec & rationale: verification-spec.md
+# Runtime-agnostic. A task is not "complete" until its verification gate passes.
+
+version: 1
+subsystem: task_contract
+
+# ---------------------------------------------------------------------------
+# Task record schema (impl choice #9: tasks carry more than a description)
+# ---------------------------------------------------------------------------
+task_record:
+  required: [id, goal_id, description, status, skill_tags, priority, risk_level, verification_plan, created_at, updated_at]
+  optional: [project_id, depends_on, owner, reviewer, budget_limit, tokens_used, attempts,
+             scope, mindset, context, evidence, artifacts, escalation_reason]
+  fields:
+    id:                { type: string, format: uuid }
+    goal_id:           { type: string }
+    project_id:        { type: string }
+    description:       { type: string }
+    scope:             { type: string,  note: "what is and is not in bounds" }
+    mindset:           { type: string,  note: "research vs action vs review framing" }
+    context:           { type: string }
+    skill_tags:        { type: list, of: string, note: "drives profile + model routing" }
+    status:            { type: enum, values: [pending, claimed, in_progress, blocked, in_review, verified, failed, cancelled, quarantined] }
+    depends_on:        { type: list, of: string }
+    owner:             { type: string }
+    reviewer:          { type: string, note: "must differ from owner for high-risk (verification separation)" }
+    priority:          { type: enum, values: [low, normal, high, urgent] }
+    risk_level:        { type: enum, values: [low, medium, high] }     # feeds policy.yaml + model-routing.yaml
+    budget_limit:      { type: number }
+    tokens_used:       { type: number }
+    attempts:          { type: integer, default: 0 }
+    verification_plan: { type: object, ref: verification-spec.md }     # REQUIRED — no plan, no dispatch
+    evidence:          { type: list, of: artifact_ref }
+    artifacts:         { type: list, of: artifact_ref }
+    escalation_reason: { type: string }
+    created_at:        { type: timestamp }
+    updated_at:        { type: timestamp }
+
+# ---------------------------------------------------------------------------
+# Lifecycle gates (deterministic; enforced by the task engine)
+# ---------------------------------------------------------------------------
+lifecycle_gates:
+  - gate: dispatch
+    require: [verification_plan != null, risk_level != null, approval_tier_satisfied]  # tier via policy.yaml
+  - gate: mark_verified
+    require: [verification_passed == true, evidence != empty]
+    rule: "status may become `verified` ONLY when a check in verification_plan has passed"
+  - gate: high_risk_review
+    when: "risk_level == high"
+    require: ["reviewer != owner"]          # author cannot certify own high-risk work
+  - gate: retry
+    require: ["attempts <= max_attempts"]
+    max_attempts: 2                          # then change strategy or escalate (impl #13)
+  - gate: quarantine
+    when: "attempts > max_attempts or poison_input_detected"
+    action: move_to_dead_letter
+
+defaults:
+  task_timeout_minutes: 30                   # impl choice #11
+  max_subdelegation_depth: 5                 # impl choice #12
+  lock_before_dispatch: true                 # atomic lock on pending tasks (impl #7)
