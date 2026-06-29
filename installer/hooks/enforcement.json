@@ -1,0 +1,37 @@
+{
+  "_comment": "Operational classifier for the agent-os PreToolUse hook. It turns a concrete tool call into a (tier) decision drawn from policy.yaml's `gating` table at autonomy_level=supervised (fresh installs start supervised; trust is earned, not declared). Edit this file to tune enforcement — it is the rail-driven knob. deny => policy tier block_until_human; ask => require_approval.",
+  "autonomy_level": "supervised",
+  "bash": {
+    "deny": [
+      { "pattern": "\\brm\\s+(-[a-zA-Z]*\\s+)*-?[a-zA-Z]*[rf][a-zA-Z]*\\s+(-[a-zA-Z]+\\s+)*/(\\s|$|\\*|\\.)", "reason": "recursive delete at filesystem root" },
+      { "pattern": "\\bmkfs(\\.[a-z0-9]+)?\\b", "reason": "format a filesystem" },
+      { "pattern": "\\bdd\\b[^\\n]*\\bof=/dev/", "reason": "raw write to a block device" },
+      { "pattern": ">\\s*/dev/sd[a-z]", "reason": "write to a raw disk" },
+      { "pattern": ":\\s*\\(\\s*\\)\\s*\\{\\s*:\\s*\\|\\s*:\\s*&\\s*\\}\\s*;\\s*:", "reason": "fork bomb" }
+    ],
+    "ask": [
+      { "pattern": "\\brm\\s+-[a-zA-Z]*[rf]", "reason": "recursive/forced file deletion" },
+      { "pattern": "\\bgit\\s+push\\b[^\\n]*--force", "reason": "force push rewrites remote history" },
+      { "pattern": "\\bgit\\s+reset\\s+--hard\\b", "reason": "discards local changes" },
+      { "pattern": "\\bgit\\s+clean\\s+-[a-zA-Z]*f", "reason": "deletes untracked files" },
+      { "pattern": "\\b(terraform|tofu)\\s+(apply|destroy)\\b", "reason": "infrastructure mutation" },
+      { "pattern": "\\b(kubectl|helm)\\s+(delete|uninstall)\\b", "reason": "cluster resource deletion" },
+      { "pattern": "\\b(docker|podman)\\s+(rm|rmi)\\b|\\bsystem\\s+prune\\b", "reason": "container/image removal" },
+      { "pattern": "\\b(npm|yarn|pnpm)\\s+publish\\b", "reason": "package publish (external side effect)" },
+      { "pattern": "\\bcurl\\b[^\\n]*\\|\\s*(sudo\\s+)?(ba)?sh\\b", "reason": "pipe a remote script straight into a shell" },
+      { "pattern": "\\bsudo\\b", "reason": "privileged execution" },
+      { "pattern": "\\b(chmod|chown)\\s+-R\\b", "reason": "recursive permission/owner change" },
+      { "pattern": "\\bDROP\\s+(TABLE|DATABASE|SCHEMA)\\b", "reason": "destructive SQL", "flags": "i" },
+      { "pattern": "\\bTRUNCATE\\s+TABLE\\b", "reason": "truncate table", "flags": "i" },
+      { "pattern": "\\bDELETE\\s+FROM\\b", "reason": "SQL row deletion", "flags": "i" }
+    ]
+  },
+  "file": {
+    "ask_reason": "writes a protected/sensitive path",
+    "protected_globs": [
+      ".env", ".env.*", "*.pem", "*.key", "id_rsa", "id_ed25519", "*.p12",
+      "*.keystore", "*.tfstate", ".npmrc", ".pypirc",
+      "**/secrets/**", "**/.aws/**", "**/.ssh/**", ".github/workflows/*"
+    ]
+  }
+}
